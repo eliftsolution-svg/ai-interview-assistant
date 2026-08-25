@@ -66,6 +66,18 @@ pip install -r requirements.txt
 python run.py
 ```
 
+### Fix Grok subscription on this Windows PC
+
+If **Connect** for Grok stays on “Not linked”, run (PowerShell):
+
+```powershell
+cd ai-interview-assistant
+Set-ExecutionPolicy -Scope Process Bypass
+.\scripts\fix-grok-on-windows.ps1
+```
+
+That script adds `%USERPROFILE%\.grok\bin` to PATH, installs Grok CLI if needed (Git Bash), runs `grok login --oauth`, verifies `~\.grok\auth.json`, then launches the app. Use `-SkipApp` for login-only, or `-SkipLogin` if you already signed in.
+
 Then:
 
 1. Open **Settings → Link Subscriptions** and click **Connect** for Claude, ChatGPT, Gemini, or Grok. Sign in with the same paid account. Never paste an API key.
