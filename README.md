@@ -66,6 +66,18 @@ pip install -r requirements.txt
 python run.py
 ```
 
+### Fix Grok subscription on this Windows PC
+
+If **Connect** for Grok stays on “Not linked”, run (PowerShell):
+
+```powershell
+cd ai-interview-assistant
+Set-ExecutionPolicy -Scope Process Bypass
+.\scripts\fix-grok-on-windows.ps1
+```
+
+That script adds `%USERPROFILE%\.grok\bin` to PATH, installs Grok CLI if needed (Git Bash), runs `grok login --oauth`, verifies `~\.grok\auth.json`, then launches the app. Use `-SkipApp` for login-only, or `-SkipLogin` if you already signed in.
+
 Then:
 
 1. Open **Settings → Link Subscriptions** and click **Connect** for Claude, ChatGPT, Gemini, or Grok. Sign in with the same paid account. Never paste an API key.
@@ -97,7 +109,9 @@ If you do not click the button, the AI never sees your screen.
 | --- | --- | --- |
 | **Claude** (Pro / Max) | Claude Code OAuth | Yes |
 | **ChatGPT** (Plus / Pro) | Codex CLI / ChatGPT token | Yes |
-| **Grok** (Super / Plus) | Grok CLI session | Yes |
+| **Grok** (Super / Plus) | Grok CLI session (`~/.grok/auth.json`) | Yes |
+
+On Windows, install Grok CLI then add `%USERPROFILE%\.grok\bin` to PATH (or use **Connect** — the app also searches that folder). Tokens expire; the app refreshes them via `auth.x.ai` when a `refresh_token` is present. Re-click **Connect** if Refresh still shows Not linked.
 | **Gemini** | Gemini CLI | Audio answers only |
 
 Tokens live in official CLI stores (`~/.claude`, `~/.codex`, `~/.grok/auth.json`) plus an optional local `subscriptions.json` that **must never be committed**.
