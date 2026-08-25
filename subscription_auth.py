@@ -32,8 +32,14 @@ LOGIN_URLS = {
     "claude": "https://claude.ai/login",
     "chatgpt": "https://chatgpt.com",
     "gemini": "https://gemini.google.com",
-    "grok": "https://grok.x.ai",
+    # Grok CLI opens its own OAuth URL; this is only a fallback when CLI is missing.
+    "grok": "https://accounts.x.ai/sign-in",
 }
+
+GROK_TOKEN_URL = "https://auth.x.ai/oauth2/token"
+GROK_CHAT_BASE = "https://cli-chat-proxy.grok.com/v1"
+GROK_API_BASE = "https://api.x.ai/v1"
+GROK_FAST_MODELS = ("grok-4.6", "grok-4.5")
 
 
 @dataclass
@@ -76,6 +82,10 @@ def save_app_subscriptions(data: dict) -> None:
     _write_json(SUBSCRIPTIONS_FILE, data)
 
 
+def _grok_home() -> str:
+    return os.environ.get("GROK_HOME") or os.path.join(HOME, ".grok")
+
+
 def _which(cmd: str) -> Optional[str]:
     found = shutil.which(cmd)
     if found:
@@ -86,15 +96,20 @@ def _which(cmd: str) -> Optional[str]:
                 if os.path.isfile(alt):
                     return alt
         return found
+    localapp = os.environ.get("LOCALAPPDATA") or os.path.join(HOME, "AppData", "Local")
     extra_dirs = [
         os.path.join(HOME, ".local", "bin"),
+        os.path.join(_grok_home(), "bin"),
         os.path.join(HOME, ".grok", "bin"),
-        os.path.join(os.environ.get("LOCALAPPDATA", ""), "Microsoft", "WinGet", "Links"),
-        os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "claude"),
-        os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "Codex"),
-        os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "codex"),
+        os.path.join(localapp, "Microsoft", "WinGet", "Links"),
+        os.path.join(localapp, "Programs", "claude"),
+        os.path.join(localapp, "Programs", "Codex"),
+        os.path.join(localapp, "Programs", "codex"),
+        os.path.join(localapp, "Programs", "grok"),
+        os.path.join(localapp, "grok"),
         os.path.join(HOME, "AppData", "Roaming", "npm"),
         os.path.join(HOME, "scoop", "shims"),
+        os.path.join(HOME, "AppData", "Local", "Microsoft", "WindowsApps"),
     ]
     names = [f"{cmd}.exe", f"{cmd}.cmd", cmd, f"{cmd}.bat"]
     for folder in extra_dirs:
@@ -122,21 +137,27 @@ def _gemini_cred_path() -> str:
     return os.path.join(HOME, ".gemini", "oauth_creds.json")
 
 
-GROK_CHAT_BASE = "https://cli-chat-proxy.grok.com/v1"
-GROK_API_BASE = "https://api.x.ai/v1"
-GROK_FAST_MODELS = ("grok-4.6", "grok-4.5")
-
-
 def _grok_cred_paths() -> list:
-    return [
-        os.path.join(HOME, ".grok", "auth.json"),
-        os.path.join(HOME, ".grok", "credentials.json"),
-        os.path.join(HOME, ".xai", "credentials.json"),
-    ]
+    homes = []
+    for candidate in (_grok_home(), os.path.join(HOME, ".grok"), os.path.join(HOME, ".xai")):
+        if candidate and candidate not in homes:
+            homes.append(candidate)
+    paths = []
+    for base in homes:
+        for name in ("auth.json", "credentials.json"):
+            path = os.path.join(base, name)
+            if path not in paths:
+                paths.append(path)
+    return paths
 
 
 def _first_token_string(obj) -> str:
     """Pull a Grok session token. Super Plus CLI stores it as entry['key'], not access_token."""
+    entry = _best_grok_entry(obj if isinstance(obj, dict) else {})
+    if entry:
+        token = _usable_token(entry[1].get("key") or entry[1].get("access_token") or entry[1].get("accessToken"))
+        if token:
+            return token
     if isinstance(obj, list):
         for item in obj:
             found = _first_token_string(item)
@@ -146,21 +167,13 @@ def _first_token_string(obj) -> str:
     if not isinstance(obj, dict):
         return ""
 
-    def _usable(val: object) -> str:
-        if not isinstance(val, str):
-            return ""
-        val = val.strip()
-        if len(val) < 24 or val.startswith("{") or val.startswith("http"):
-            return ""
-        return val
-
     best = ""
     best_exp = ""
     # URL-keyed OIDC entries: {"https://auth.x.ai::client": {"key": "...", "expires_at": "..."}}
     for val in obj.values():
         if not isinstance(val, dict):
             continue
-        token = _usable(val.get("key") or val.get("access_token") or val.get("accessToken"))
+        token = _usable_token(val.get("key") or val.get("access_token") or val.get("accessToken"))
         if not token:
             continue
         exp = str(val.get("expires_at") or val.get("expiresAt") or "")
@@ -183,7 +196,7 @@ def _first_token_string(obj) -> str:
     ):
         if key == "refresh_token":
             continue
-        token = _usable(obj.get(key))
+        token = _usable_token(obj.get(key))
         if token:
             return token
 
@@ -198,6 +211,71 @@ def _first_token_string(obj) -> str:
             if found:
                 return found
     return ""
+
+
+def _usable_token(val: object) -> str:
+    if not isinstance(val, str):
+        return ""
+    val = val.strip()
+    if len(val) < 24 or val.startswith("{") or val.startswith("http"):
+        return ""
+    return val
+
+
+def _best_grok_entry(auth: Optional[dict]) -> Optional[tuple]:
+    """Return (entry_key, entry_dict) for the best Grok CLI session credential."""
+    if not isinstance(auth, dict) or not auth:
+        return None
+    # App-copied flat tokens
+    flat_token = _usable_token(
+        auth.get("key")
+        or auth.get("access_token")
+        or auth.get("accessToken")
+        or auth.get("api_key")
+        or auth.get("apiKey")
+    )
+    if flat_token and not any(isinstance(v, dict) for v in auth.values()):
+        return ("", auth)
+
+    best_key = ""
+    best_entry = None
+    best_exp = ""
+    for key, val in auth.items():
+        if not isinstance(val, dict):
+            continue
+        if key == "xai::api_key" and best_entry is not None:
+            # Prefer OAuth session tokens over plain API-key scope when both exist
+            continue
+        token = _usable_token(val.get("key") or val.get("access_token") or val.get("accessToken"))
+        if not token:
+            continue
+        exp = str(val.get("expires_at") or val.get("expiresAt") or "")
+        if best_entry is None or (exp and exp > best_exp) or (
+            not best_exp and key != "xai::api_key" and best_key == "xai::api_key"
+        ):
+            best_key, best_entry, best_exp = str(key), val, exp
+    if best_entry is None:
+        return None
+    return (best_key, best_entry)
+
+
+def _grok_client_id(entry_key: str, entry: dict) -> str:
+    if entry.get("oidc_client_id"):
+        return str(entry["oidc_client_id"])
+    if "::" in (entry_key or ""):
+        return entry_key.split("::", 1)[1]
+    return ""
+
+
+def _write_grok_auth_file(path: str, entry_key: str, entry: dict) -> None:
+    existing = _read_json(path) or {}
+    if not isinstance(existing, dict):
+        existing = {}
+    if entry_key:
+        existing[entry_key] = entry
+    else:
+        existing.update(entry)
+    _write_json(path, existing)
 
 
 def _claude_oauth_from_file(path: str) -> Optional[dict]:
@@ -233,13 +311,17 @@ def read_gemini_oauth() -> Optional[dict]:
 
 
 def read_grok_auth() -> Optional[dict]:
-    app = load_app_subscriptions().get("providers", {}).get("grok", {})
-    if app.get("access_token") or app.get("api_key"):
-        return app
+    # Prefer the live Grok CLI credential file — the CLI refreshes it in place.
     for path in _grok_cred_paths():
         data = _read_json(path)
-        if data:
+        if isinstance(data, dict) and (_best_grok_entry(data) or _first_token_string(data)):
             return data
+    app = load_app_subscriptions().get("providers", {}).get("grok", {})
+    if isinstance(app, dict) and (
+        _usable_token(app.get("access_token") or app.get("api_key") or app.get("key") or "")
+        or _best_grok_entry(app)
+    ):
+        return app
     return None
 
 
@@ -372,13 +454,21 @@ def get_provider_status(provider: str) -> ProviderStatus:
         return status
 
     if provider == "grok":
-        auth = read_grok_auth()
-        if auth:
+        token = get_grok_access_token(refresh=False)
+        if token:
             status.linked = True
             status.detail = "Linked · Grok Super Plus"
             status.source = "app" if load_app_subscriptions().get("providers", {}).get("grok") else "cli"
+            if not status.cli_found:
+                status.detail += " (CLI not on PATH — HTTP session still works)"
         else:
-            status.detail = "Not linked — Connect uses your Grok / X subscription"
+            if status.cli_found:
+                status.detail = "Grok CLI found — click Connect and finish browser sign-in"
+            else:
+                status.detail = (
+                    "Not linked — install Grok CLI (%USERPROFILE%\\.grok\\bin), "
+                    "sign in with SuperGrok, then Connect"
+                )
         return status
 
     return status
@@ -400,16 +490,18 @@ def _cli_name(provider: str) -> str:
     return {"claude": "claude", "chatgpt": "codex", "gemini": "gemini", "grok": "grok"}[provider]
 
 
-def _login_args(provider: str) -> list:
+def _login_args(provider: str, cli_path: Optional[str] = None) -> list:
+    exe = cli_path or _cli_name(provider)
     if provider == "claude":
-        return ["claude", "auth", "login"]
+        return [exe, "auth", "login"]
     if provider == "chatgpt":
-        return ["codex", "login"]
+        return [exe, "login"]
     if provider == "gemini":
-        return ["gemini"]
+        return [exe]
     if provider == "grok":
-        return ["grok", "login"]
-    return []
+        # Explicit oauth so browser/loopback flow is used (not an interactive TUI).
+        return [exe, "login", "--oauth"]
+    return [exe]
 
 
 def start_link_flow(provider: str, on_status: Optional[Callable[[str], None]] = None) -> str:
@@ -419,34 +511,54 @@ def start_link_flow(provider: str, on_status: Optional[Callable[[str], None]] = 
             on_status(msg)
 
     cli = _which(_cli_name(provider))
-    webbrowser.open(LOGIN_URLS[provider])
+    display = get_provider_status(provider).name
 
     if cli:
-        args = _login_args(provider)
-        _say(f"Opening {get_provider_status(provider).name} login in your browser…")
+        args = _login_args(provider, cli_path=cli)
+        _say(f"Opening {display} login…")
         try:
             kwargs = {}
-            if sys.platform == "win32":
-                # No black console popup during a meeting; the browser is the login UI.
-                kwargs["creationflags"] = CREATE_NO_WINDOW
+            # Login is intentional (Settings). Keep a console so OAuth / device
+            # code prompts are visible — CREATE_NO_WINDOW breaks Grok Connect.
+            env = os.environ.copy()
+            cli_dir = os.path.dirname(cli)
+            path_parts = [p for p in env.get("PATH", "").split(os.pathsep) if p]
+            for extra in (cli_dir, os.path.join(_grok_home(), "bin"), os.path.join(HOME, ".grok", "bin")):
+                if extra and extra not in path_parts and os.path.isdir(extra):
+                    path_parts.insert(0, extra)
+            env["PATH"] = os.pathsep.join(path_parts)
+            kwargs["env"] = env
             subprocess.Popen(args, **kwargs)
+            # Snapshot mtime so wait_until_linked can detect a fresh login write.
             return (
-                f"Finish signing in with your {get_provider_status(provider).name} subscription "
+                f"Finish signing in with your {display} subscription "
                 f"in the browser / CLI window, then click Refresh."
             )
         except Exception as e:
-            return f"Could not launch {_cli_name(provider)}: {e}. Install the official app, sign in, then Refresh."
+            return (
+                f"Could not launch {cli}: {e}. "
+                f"Install the official app, sign in, then Refresh."
+            )
 
     webbrowser.open(DOWNLOAD_URLS[provider])
+    if provider != "grok":
+        webbrowser.open(LOGIN_URLS[provider])
     names = {
         "claude": "Claude Code",
         "chatgpt": "OpenAI Codex (ChatGPT)",
         "gemini": "Gemini CLI",
-        "grok": "Grok",
+        "grok": "Grok CLI",
     }
+    install_hint = ""
+    if provider == "grok":
+        install_hint = (
+            " On Windows: curl -fsSL https://x.ai/cli/install.sh | bash "
+            "(Git Bash), then add %USERPROFILE%\\.grok\\bin to PATH."
+        )
     return (
         f"{names[provider]} is not installed. A download page was opened. "
         f"Install it, sign in with your paid subscription (not an API key), then click Refresh."
+        f"{install_hint}"
     )
 
 
@@ -454,9 +566,14 @@ def wait_until_linked(provider: str, timeout_sec: int = 180, poll_sec: float = 2
     deadline = time.time() + timeout_sec
     while time.time() < deadline:
         if get_provider_status(provider).linked:
+            if provider == "grok":
+                sync_grok_link_to_app()
             return True
         time.sleep(poll_sec)
-    return get_provider_status(provider).linked
+    linked = get_provider_status(provider).linked
+    if linked and provider == "grok":
+        sync_grok_link_to_app()
+    return linked
 
 
 def get_claude_access_token() -> Optional[str]:
@@ -467,12 +584,139 @@ def get_chatgpt_access_token() -> Optional[str]:
     return _chatgpt_token(read_chatgpt_auth()) or None
 
 
-def get_grok_access_token() -> Optional[str]:
+def refresh_grok_token(force: bool = False) -> Optional[str]:
+    """Refresh Grok Super Plus OAuth via auth.x.ai when a refresh_token is available."""
+    env = (os.environ.get("XAI_API_KEY") or os.environ.get("GROK_API_KEY") or "").strip()
+    if env and env.startswith("xai-") and not force:
+        return env
+
+    # Prefer live CLI auth.json over a stale copy in subscriptions.json
+    auth_path = None
+    auth = None
+    for path in _grok_cred_paths():
+        data = _read_json(path)
+        if isinstance(data, dict) and _best_grok_entry(data):
+            auth_path, auth = path, data
+            break
+    if auth is None:
+        app = load_app_subscriptions().get("providers", {}).get("grok", {})
+        if isinstance(app, dict):
+            auth = app
+
+    entry_info = _best_grok_entry(auth or {})
+    if not entry_info:
+        return _usable_token(env) or None
+
+    entry_key, entry = entry_info
+    access = _usable_token(entry.get("key") or entry.get("access_token") or entry.get("accessToken"))
+    refresh = entry.get("refresh_token") or entry.get("refreshToken") or ""
+    client_id = _grok_client_id(entry_key, entry)
+    expires_at = entry.get("expires_at") or entry.get("expiresAt") or ""
+
+    still_valid = bool(access) and not force
+    if still_valid and expires_at:
+        try:
+            # ISO timestamps from Grok CLI; fall back to epoch ms/s
+            if isinstance(expires_at, (int, float)):
+                exp_ms = int(expires_at)
+                if exp_ms < 10_000_000_000:
+                    exp_ms *= 1000
+            else:
+                from datetime import datetime, timezone
+                text = str(expires_at).replace("Z", "+00:00")
+                exp_ms = int(datetime.fromisoformat(text).timestamp() * 1000)
+            still_valid = int(time.time() * 1000) < exp_ms - 60_000
+        except Exception:
+            still_valid = True
+
+    if still_valid:
+        return access
+    if not refresh or not client_id:
+        return access or _usable_token(env) or None
+
+    import requests
+
+    try:
+        resp = requests.post(
+            GROK_TOKEN_URL,
+            data={
+                "grant_type": "refresh_token",
+                "refresh_token": refresh,
+                "client_id": client_id,
+            },
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+            timeout=20,
+        )
+        if resp.status_code != 200:
+            return access or None
+        payload = resp.json()
+        new_access = _usable_token(payload.get("access_token") or "")
+        if not new_access:
+            return access or None
+        new_refresh = payload.get("refresh_token") or refresh
+        expires_in = payload.get("expires_in")
+        updated = dict(entry)
+        updated["key"] = new_access
+        updated["refresh_token"] = new_refresh
+        if expires_in is not None:
+            from datetime import datetime, timezone, timedelta
+            updated["expires_at"] = (
+                datetime.now(timezone.utc) + timedelta(seconds=int(expires_in))
+            ).isoformat().replace("+00:00", "Z")
+        elif payload.get("expires_at"):
+            updated["expires_at"] = payload["expires_at"]
+
+        if auth_path and entry_key:
+            _write_grok_auth_file(auth_path, entry_key, updated)
+        _store_provider_tokens(
+            "grok",
+            {
+                "access_token": new_access,
+                "refresh_token": new_refresh,
+                "expires_at": updated.get("expires_at", ""),
+                "oidc_client_id": client_id,
+                entry_key or "https://auth.x.ai::session": updated,
+            },
+        )
+        return new_access
+    except Exception:
+        return access or None
+
+
+def get_grok_access_token(refresh: bool = True) -> Optional[str]:
     env = (os.environ.get("XAI_API_KEY") or os.environ.get("GROK_API_KEY") or "").strip()
     if env:
         return env
+    if refresh:
+        refreshed = refresh_grok_token(force=False)
+        if refreshed:
+            return refreshed
     token = _first_token_string(read_grok_auth() or {})
     return token or None
+
+
+def sync_grok_link_to_app() -> bool:
+    """Copy a detected CLI session into subscriptions.json so Refresh stays reliable."""
+    token = get_grok_access_token(refresh=True)
+    if not token:
+        return False
+    auth = None
+    for path in _grok_cred_paths():
+        data = _read_json(path)
+        if isinstance(data, dict) and _best_grok_entry(data):
+            auth = data
+            break
+    entry_info = _best_grok_entry(auth or {})
+    payload = {"access_token": token, "api_key": token}
+    if entry_info:
+        entry_key, entry = entry_info
+        payload["refresh_token"] = entry.get("refresh_token") or entry.get("refreshToken") or ""
+        payload["expires_at"] = entry.get("expires_at") or entry.get("expiresAt") or ""
+        payload["oidc_client_id"] = _grok_client_id(entry_key, entry)
+        if entry_key:
+            payload[entry_key] = entry
+    _store_provider_tokens("grok", payload)
+    return True
 
 
 def grok_chat_base_url(token: Optional[str] = None) -> str:
@@ -489,7 +733,9 @@ def grok_cli_headers(model: str) -> dict:
         "X-XAI-Token-Auth": "xai-grok-cli",
         "x-grok-model-override": model or "grok-4.6",
         "x-grok-client-version": "1.0.5",
+        "x-grok-client-identifier": "xai-grok-cli",
         "x-grok-reasoning-effort": "low",
+        "User-Agent": "grok-cli/1.0.5",
     }
 
 
@@ -603,21 +849,22 @@ def stream_grok_cli(prompt: str, on_token: Callable[[str], None], timeout: int =
 
 def run_cli_prompt(provider: str, prompt: str, timeout: int = 120) -> str:
     """Ask the officially logged-in CLI. No console window (meeting-safe)."""
+    cli = _which(_cli_name(provider))
+    if not cli:
+        raise RuntimeError(
+            f"{_cli_name(provider)} CLI not found. Connect your {provider} subscription in Settings."
+        )
+
     if provider == "claude":
-        args = ["claude", "-p", prompt, "--output-format", "text"]
+        args = [cli, "-p", prompt, "--output-format", "text"]
     elif provider == "chatgpt":
-        args = ["codex", "exec", "--skip-git-repo-check", "--color", "never", prompt]
+        args = [cli, "exec", "--skip-git-repo-check", "--color", "never", prompt]
     elif provider == "gemini":
-        args = ["gemini", "-p", prompt]
+        args = [cli, "-p", prompt]
     elif provider == "grok":
         args = _grok_fast_cli_args(prompt, stream=False)
     else:
         raise RuntimeError(f"Unknown provider: {provider}")
-
-    if not _which(args[0]):
-        raise RuntimeError(
-            f"{args[0]} CLI not found. Connect your {provider} subscription in Settings."
-        )
 
     kwargs = {
         "capture_output": True,

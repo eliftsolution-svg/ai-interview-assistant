@@ -425,6 +425,8 @@ class InterviewAssistantGUI(QMainWindow):
         return card
 
     def _refresh_subscription_cards(self):
+        if subscription_auth.get_provider_status("grok").cli_found or subscription_auth.read_grok_auth():
+            subscription_auth.sync_grok_link_to_app()
         self._rebuild_subscription_cards()
         self._toast("Checked linked subscriptions.")
         self.status_label.setText(self._default_status())

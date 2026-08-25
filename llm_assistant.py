@@ -306,6 +306,7 @@ class LLMAssistant:
                 models.append(m)
 
         last_err = None
+        refreshed = False
         if token:
             for model in models[:3]:
                 try:
@@ -324,6 +325,30 @@ class LLMAssistant:
                 except Exception as e:
                     last_err = e
                     print(f"[Grok {model} http]: {e}")
+                    if _is_auth_error(e) and not refreshed:
+                        refreshed = True
+                        new_token = subscription_auth.refresh_grok_token(force=True)
+                        if new_token and new_token != token:
+                            token = new_token
+                            self._grok_http = None
+                            self._grok_token = None
+                            try:
+                                self._stream_grok_http(
+                                    token=token,
+                                    model=model,
+                                    system_prompt=system_prompt,
+                                    user_content=user_content,
+                                    is_coding=is_coding,
+                                    stream_callback=stream_callback,
+                                    complete_callback=complete_callback,
+                                    image_jpeg=image_jpeg,
+                                )
+                                self._working_grok_model = model
+                                return
+                            except Exception as e2:
+                                last_err = e2
+                                print(f"[Grok {model} http retry]: {e2}")
+                        break
                     if _is_auth_error(e):
                         break
 

@@ -97,7 +97,9 @@ If you do not click the button, the AI never sees your screen.
 | --- | --- | --- |
 | **Claude** (Pro / Max) | Claude Code OAuth | Yes |
 | **ChatGPT** (Plus / Pro) | Codex CLI / ChatGPT token | Yes |
-| **Grok** (Super / Plus) | Grok CLI session | Yes |
+| **Grok** (Super / Plus) | Grok CLI session (`~/.grok/auth.json`) | Yes |
+
+On Windows, install Grok CLI then add `%USERPROFILE%\.grok\bin` to PATH (or use **Connect** — the app also searches that folder). Tokens expire; the app refreshes them via `auth.x.ai` when a `refresh_token` is present. Re-click **Connect** if Refresh still shows Not linked.
 | **Gemini** | Gemini CLI | Audio answers only |
 
 Tokens live in official CLI stores (`~/.claude`, `~/.codex`, `~/.grok/auth.json`) plus an optional local `subscriptions.json` that **must never be committed**.

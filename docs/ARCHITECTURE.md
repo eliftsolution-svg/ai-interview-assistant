@@ -55,7 +55,7 @@ flowchart TD
 ## Answers / LLMs
 
 - **Claude**: Anthropic OAuth via Claude Code; stream Haiku-class models first for latency.
-- **Grok**: HTTP stream to `https://cli-chat-proxy.grok.com/v1/chat/completions` using the Grok CLI session token (`entry["key"]` in `~/.grok/auth.json`). Do **not** use `grok -p` for live Q&A (that path is a full coding agent and dumps after many seconds).
+- **Grok**: HTTP stream to `https://cli-chat-proxy.grok.com/v1/chat/completions` using the Grok CLI session token (`entry["key"]` in `~/.grok/auth.json` or `$GROK_HOME/auth.json`). On Windows the app also looks under `%USERPROFILE%\.grok\bin` even when that folder is not on PATH. Expired OAuth tokens are refreshed via `https://auth.x.ai/oauth2/token`. Do **not** use `grok -p` for live Q&A (that path is a full coding agent and dumps after many seconds).
 - **ChatGPT**: Codex / ChatGPT access token through the OpenAI SDK; CLI fallback for text-only.
 - **Gemini**: Gemini CLI prompt (text only; no screenshot vision in this app).
 
