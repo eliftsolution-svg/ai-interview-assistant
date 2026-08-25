@@ -1,0 +1,43 @@
+[project]
+name = "ai-interview-assistant"
+version = "1.0.0"
+description = "Windows AI interview assistant overlay with live Whisper transcription, screen-capture Q&A, and Claude / ChatGPT / Grok / Gemini answers hidden from Zoom, Google Meet, and Teams screen share."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+keywords = [
+  "ai-interview-assistant",
+  "coding-interview",
+  "technical-interview",
+  "live-transcription",
+  "speech-to-text",
+  "faster-whisper",
+  "pyqt6",
+  "claude",
+  "chatgpt",
+  "grok",
+  "gemini",
+  "zoom",
+  "google-meet",
+  "microsoft-teams",
+  "screen-capture",
+  "desktop-overlay",
+  "interview-prep",
+  "windows",
+]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Environment :: Win32 (MS Windows)",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: Microsoft :: Windows",
+  "Programming Language :: Python :: 3",
+  "Topic :: Communications :: Conferencing",
+  "Topic :: Multimedia :: Sound/Audio :: Speech",
+]
+
+[project.urls]
+Homepage = "https://github.com/eliftsolution-svg/ai-interview-assistant"
+Documentation = "https://github.com/eliftsolution-svg/ai-interview-assistant#readme"
+Issues = "https://github.com/eliftsolution-svg/ai-interview-assistant/issues"
+Source = "https://github.com/eliftsolution-svg/ai-interview-assistant"

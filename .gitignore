@@ -1,0 +1,50 @@
+# Local secrets and machine-specific settings — never commit
+config.json
+subscriptions.json
+.env
+.env.*
+*.pem
+*.key
+credentials.json
+auth.json
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+*.egg-info/
+.eggs/
+dist/
+build/
+
+# Editors / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# User documents and captures
+*.pdf
+*.docx
+*.doc
+cv/
+resumes/
+screenshots/
+*.jpeg
+*.jpg
+*.png
+!docs/**
+!assets/**
+
+# Logs and caches
+*.log
+.cache/
+huggingface/
+.whisper/

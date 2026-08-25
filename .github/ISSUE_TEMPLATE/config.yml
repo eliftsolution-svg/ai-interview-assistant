@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Architecture
+    url: https://github.com/eliftsolution-svg/ai-interview-assistant/blob/main/docs/ARCHITECTURE.md
+    about: How transcription, LLMs, stealth, and screen capture work

@@ -1,0 +1,23 @@
+name: Bug report
+
+description: Something broke during a live interview overlay session
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: Steps, expected vs actual, Zoom / Meet / Teams, headphones vs speakers.
+    validations:
+      required: true
+  - type: input
+    id: provider
+    attributes:
+      label: Linked subscription
+      placeholder: claude / chatgpt / grok / gemini
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Paste overlay status text only. Never paste tokens from subscriptions.json or ~/.grok/auth.json.

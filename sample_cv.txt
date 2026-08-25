@@ -1,0 +1,31 @@
+John Doe
+Senior Software Engineer
+Email: john.doe@example.com | Phone: +1-555-0199 | Location: New York, NY
+
+SUMMARY:
+Results-driven Senior Software Engineer with over 6 years of experience building high-performance web applications, distributed microservices, and AI-powered tools. Proven track record of scaling cloud infrastructure, optimizing backend APIs, and leading Agile engineering teams.
+
+CORE SKILLS:
+- Languages: Python, JavaScript, TypeScript, Go, SQL, HTML/CSS
+- Frameworks & Libraries: React, Node.js, FastAPI, Django, Express, PyQt, PyTorch
+- Cloud & DevOps: AWS (EC2, S3, Lambda), Docker, Kubernetes, CI/CD Pipelines, Git
+- Databases: PostgreSQL, MongoDB, Redis
+- Specialties: System Architecture, RESTful & GraphQL APIs, Machine Learning Integration, Real-Time Systems
+
+WORK EXPERIENCE:
+Senior Software Engineer | TechCorp Solutions (2022 - Present)
+- Led the redesign of core microservices, increasing throughput by 40% and reducing API latency from 250ms to 45ms.
+- Built real-time audio and video processing pipelines using WebSockets and AWS Lambda, serving 100k+ daily active users.
+- Mentored 5 junior engineers and established automated testing standards, boosting test coverage to 92%.
+
+Full Stack Developer | InnovateX Labs (2018 - 2022)
+- Developed responsive web interfaces in React and state-management architectures in Redux.
+- Designed database schemas and optimized SQL queries, reducing database load by 30%.
+- Integrated third-party payment gateways (Stripe) and AI translation APIs.
+
+EDUCATION:
+Bachelor of Science in Computer Science | State University (2014 - 2018)
+
+PROJECTS:
+- Real-Time AI Copilot: Built a desktop overlay assistant for live stream processing using Python, PyQt6, and OpenAI APIs.
+- Cloud Monitoring Dashboard: Created a distributed log monitoring service handling 1M+ events per minute.
